@@ -1,5 +1,7 @@
 //! The open chat: its header, the messages, and the composer.
 
+pub(crate) mod screenshot;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -7356,6 +7358,7 @@ fn message_menu_labels(locale: crate::i18n::Locale) -> Vec<String> {
         gettext(locale, "Pin message"),
         gettext(locale, "Unpin message"),
         gettext(locale, "Forward"),
+        gettext(locale, "Screenshot"),
         gettext(locale, "Open in the viewer"),
         gettext(locale, "Select"),
         gettext(locale, "Copy link"),
@@ -7739,6 +7742,21 @@ fn context_menu(
         )
     {
         actions.push(forward_action(chat, &message.id));
+    }
+    // Only in the chat, where the rows down to its end are loaded.
+    if matches!(origin, MenuOrigin::Chat)
+        && !view.chat.locked
+        && !matches!(message.content, Content::Revoked)
+        && item(
+            ui,
+            Icon::Camera,
+            &crate::i18n::gettext(view.locale, "Screenshot"),
+        )
+    {
+        actions.push(Action::ShowDialog(Dialog::Screenshot {
+            chat: chat.clone(),
+            message: message.id.clone(),
+        }));
     }
     // A photo opens the viewer on its own click; a clip plays in its bubble
     // there, so this is how the album is reached from a chat that holds no
@@ -12182,6 +12200,52 @@ fn selection_bar(app: &mut App, ui: &mut egui::Ui, chat: &str, selected: &[Strin
         .replace("{count}", &selected.len().to_string());
         theme::text(ui, &count, theme::medium(14.5), palette.text);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // Pages are plain files, so a locked chat has none, as from its
+            // message menu.
+            let can_shoot = !app.chat(chat).is_some_and(|chat| chat.locked);
+            let shot_label = crate::i18n::gettext(locale, "Screenshot");
+            // Screenshot is a pill beside Delete where the bar has room for
+            // it; in a narrow window it waits in a menu at the bar's end
+            // instead of running over the count.
+            let pill = |label: &str| {
+                ui.painter()
+                    .layout_no_wrap(label.to_owned(), theme::semibold(13.0), palette.text)
+                    .size()
+                    .x
+                    + 36.0
+                    + ui.spacing().item_spacing.x
+            };
+            let shot_pill = can_shoot
+                && ui.available_width()
+                    >= pill(&crate::i18n::gettext(locale, "Forward…"))
+                        + pill(&crate::i18n::gettext(locale, "Delete…"))
+                        + pill(&shot_label);
+            let mut actions = Vec::new();
+            if can_shoot && !shot_pill {
+                let more = theme::icon_button(
+                    ui,
+                    Icon::Ellipsis,
+                    18.0,
+                    palette.secondary,
+                    palette.text,
+                    &crate::i18n::gettext(locale, "More"),
+                );
+                let width = widgets::menu_width(ui, &[&*shot_label], true);
+                egui::Popup::menu(&more)
+                    .width(width)
+                    .frame(widgets::menu_frame(&palette))
+                    .show(|ui| {
+                        if widgets::menu_item_enabled(
+                            ui,
+                            &palette,
+                            Some(Icon::Camera),
+                            &shot_label,
+                            !selected.is_empty(),
+                        ) {
+                            actions.push(screenshot_selection(chat, selected));
+                        }
+                    });
+            }
             // The selection stays open with nothing in it, as its check
             // boxes do; there is nothing to forward until one is ticked.
             let forward = ui
@@ -12223,7 +12287,6 @@ fn selection_bar(app: &mut App, ui: &mut egui::Ui, chat: &str, selected: &[Strin
                 crate::i18n::gettext(app.locale, "Delete for me"),
             ];
             let width = widgets::menu_width(ui, &[&*labels[0], &*labels[1]], true);
-            let mut actions = Vec::new();
             egui::Popup::menu(&delete)
                 .width(width)
                 .frame(widgets::menu_frame(&palette))
@@ -12238,9 +12301,28 @@ fn selection_bar(app: &mut App, ui: &mut egui::Ui, chat: &str, selected: &[Strin
                         &mut actions,
                     );
                 });
+            // Pages are plain files, so a locked chat has none, as from its
+            // message menu.
+            if shot_pill {
+                let screenshot = ui
+                    .add_enabled_ui(!selected.is_empty(), |ui| {
+                        theme::pill_button(ui, &palette, &shot_label, false)
+                    })
+                    .inner;
+                if screenshot.clicked() {
+                    actions.push(screenshot_selection(chat, selected));
+                }
+            }
             app.actions.extend(actions);
         });
     });
+}
+
+fn screenshot_selection(chat: &str, selected: &[String]) -> Action {
+    Action::ScreenshotSelection {
+        chat: chat.to_owned(),
+        messages: selected.to_vec(),
+    }
 }
 
 /// The file name to suggest when saving an attachment: the sender's name for
@@ -14604,14 +14686,15 @@ mod reaction_tests {
             assert!(measured.contains(label), "menu width leaves out {label}");
         }
         // The fixtures reach every entry a list row's menu can show. A private
-        // reply starts from the group on screen, and Copy link only appears
-        // when right-clicking a link inside a chat bubble.
+        // reply starts from the group on screen, and a screenshot from the
+        // chat's loaded rows, so only the chat offers them; Copy link only
+        // appears when right-clicking a link inside a chat bubble.
         let undrawn: Vec<&str> = measured
             .iter()
             .map(String::as_str)
             .filter(|label| !labels.iter().any(|drawn| drawn == label))
             .collect();
-        assert_eq!(undrawn, ["Reply privately", "Copy link"]);
+        assert_eq!(undrawn, ["Reply privately", "Screenshot", "Copy link"]);
         // Hover texts are not in the accessibility tree (React with any
         // emoji is, as its button's name).
         labels.extend(["React with any emoji".into(), "Remove your reaction".into()]);
