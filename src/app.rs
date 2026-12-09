@@ -888,6 +888,11 @@ pub struct App {
     pub(crate) chat_windows: Vec<chat_windows::ChatWindow>,
     /// Set while a chat window is drawn or its actions applied.
     chat_window_pass: bool,
+    /// Whether that window is the locked chats' window.
+    locked_window_pass: bool,
+    /// During the locked chats' window's pass, whether the main window has
+    /// the locked folder open.
+    main_locked_folder: bool,
     /// Set while the events of an account that is not on screen are being
     /// applied: they update that account only, never the window's composer,
     /// dialogs, playback, or read state.
@@ -1863,6 +1868,8 @@ impl App {
             deferred_account_actions: Vec::new(),
             chat_windows: Vec::new(),
             chat_window_pass: false,
+            locked_window_pass: false,
+            main_locked_folder: false,
             events_hidden: false,
             update: None,
             last_update_check: None,
@@ -2363,10 +2370,12 @@ impl App {
             self.dialog = None;
         }
         if self.locked_folder || self.secret_code_matched() {
-            self.close_locked_folder();
+            self.end_chat_lock_session();
             self.search.clear();
             self.search_hits.clear();
         }
+        // The locked chats' window closes with the authentication.
+        self.chat_lock_session = None;
         self.window_hidden = true;
         self.window_focused = false;
         self.hide_intent = false;
@@ -6048,7 +6057,24 @@ impl App {
         self.conversations.get(source)?.message(target)
     }
 
+    /// Leaves the locked folder. The lock's authentication ends with it
+    /// unless the locked chats are still open in another window.
     fn close_locked_folder(&mut self) {
+        let session = self.chat_lock_session.take();
+        self.close_locked_folder_view();
+        if self.chat_lock_held_elsewhere() {
+            self.chat_lock_session = session;
+        }
+    }
+
+    /// Ends the lock's authentication everywhere: the folder closes, and the
+    /// locked chats' windows close on their next frame.
+    pub(crate) fn end_chat_lock_session(&mut self) {
+        self.close_locked_folder_view();
+        self.chat_lock_session = None;
+    }
+
+    fn close_locked_folder_view(&mut self) {
         self.locked_folder = false;
         self.chat_lock_session = None;
         self.clear_chat_lock_entry();
@@ -8384,6 +8410,7 @@ impl App {
                 self.apply(Action::Open(page), ctx);
             }
             Action::OpenChatWindow(id) => self.open_chat_window(id, ctx),
+            Action::OpenLockedWindow => self.open_locked_window(ctx),
             Action::OpenChat(id) => {
                 // A chat where someone mentioned us opens at the mention, as
                 // on WhatsApp, rather than at the first unread message.
@@ -10890,7 +10917,7 @@ impl App {
             }
             Action::SetChatLockCode(code) => {
                 self.settings.set_chat_lock_code(code.as_deref());
-                self.close_locked_folder();
+                self.end_chat_lock_session();
                 self.search.clear();
                 self.search_hits.clear();
                 self.mark_settings_dirty();
@@ -11866,10 +11893,12 @@ impl App {
             self.dialog = None;
         }
         if self.locked_folder || self.secret_code_matched() {
-            self.close_locked_folder();
+            self.end_chat_lock_session();
             self.search.clear();
             self.search_hits.clear();
         }
+        // The locked chats' window closes with the authentication.
+        self.chat_lock_session = None;
         self.copy_rows
             .lock()
             .unwrap_or_else(|p| p.into_inner())

@@ -1077,6 +1077,15 @@ them; the first time, ZapFast offers to set one up. The code is separate from
 your phone's and adds no encryption beyond the encrypted message archive.
 Leaving the tab, changing the code, or closing the window hides them again.
 
+To keep the locked chats in a window of their own, Command-click **Locked**
+(Ctrl-click on Windows and Linux). The window asks for the code, then lists
+the locked chats beside the one you open, while the main window keeps its own
+chat list. Its title says only "Locked chats", never a chat's name. Leaving the
+locked folder in that window closes it; changing the code, locking ZapFast, or
+closing the main window closes it too.
+A single locked chat never gets a window of its own: **Open in new window** is
+not offered for it, and a chat locked while in its own window leaves it.
+
 ## Labels
 
 Labels are yours alone. They stay on this computer, they never reach your phone,

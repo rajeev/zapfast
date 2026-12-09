@@ -607,8 +607,14 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             let row = ui.horizontal(|ui| {
                 ui.set_min_height(super::conversation::HEADER_ROW);
-                // The traffic lights reach past the rail over this header.
-                ui.add_space(super::rail::lights_overhang(ui.ctx()));
+                // The traffic lights reach past the rail over this header,
+                // and over its start in the locked chats' window, which has
+                // no rail.
+                ui.add_space(if app.in_locked_window() {
+                    theme::traffic_light_inset(ui.ctx())
+                } else {
+                    super::rail::lights_overhang(ui.ctx())
+                });
                 let buttons = list_header_buttons(app, ui.ctx());
                 if app.page == Page::Calls && app.new_call {
                     new_call_header(app, ui, 16.0, header_buttons_width(ui, &buttons));
@@ -2590,11 +2596,16 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     {
         app.actions.push(Action::MarkUnread(chat.id.clone()));
     }
-    if super::menu::item(
-        ui,
-        Some(Icon::ExternalLink),
-        &crate::i18n::gettext(locale, "Open in new window"),
-    ) {
+    // A chat window opens only from the main one, and never for a locked
+    // chat, whose name would be its title.
+    if !app.in_chat_window()
+        && !chat.locked
+        && super::menu::item(
+            ui,
+            Some(Icon::ExternalLink),
+            &crate::i18n::gettext(locale, "Open in new window"),
+        )
+    {
         app.actions.push(Action::OpenChatWindow(chat.id.clone()));
     }
     let pin_label = if chat.pinned {

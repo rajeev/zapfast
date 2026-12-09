@@ -531,8 +531,14 @@ fn destination_button(
     }
     let response = response.on_hover_text(label).tab_stop(stop);
     if response.clicked() {
-        let actions = destination.actions(app);
-        app.actions.extend(actions);
+        // Cmd+click (Ctrl+click off macOS) opens the locked chats in a
+        // window of their own and leaves this one where it is.
+        if destination == Destination::Locked && ui.input(|input| input.modifiers.command) {
+            app.actions.push(Action::OpenLockedWindow);
+        } else {
+            let actions = destination.actions(app);
+            app.actions.extend(actions);
+        }
     }
 }
 

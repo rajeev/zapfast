@@ -736,8 +736,10 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             if super::menu::item(ui, Some(Icon::Info), info_label.as_ref()) {
                                 app.actions.push(Action::OpenInfo(chat.id.clone()));
                             }
-                            // A chat already in a window of its own is there.
+                            // A chat already in a window of its own is there,
+                            // and a locked one stays with the locked chats.
                             if !app.in_chat_window()
+                                && !chat.locked
                                 && super::menu::item(
                                     ui,
                                     Some(Icon::ExternalLink),
