@@ -137,6 +137,37 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     window_chrome(app, ui);
 }
 
+/// A chat in a window of its own: the conversation, its info panel, and
+/// what it opens over itself. The chat list, the rail and the call screen
+/// stay in the main window, and so do the toasts.
+pub fn show_chat_window(app: &mut App, ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+    let ctx = &ctx;
+    app.messages_focused = false;
+    if app.app_lock.is_locked() {
+        lock::show(app, ui);
+        window_chrome(app, ui);
+        return;
+    }
+    // Each window keeps its own widget state: ids made from the root would
+    // otherwise be shared with the main window's.
+    ui.push_id(ctx.viewport_id(), |ui| {
+        let info_overlay = info::show(app, ui);
+        egui::CentralPanel::default()
+            .frame(central_frame(app))
+            .show(ui, |ui| conversation::show(app, ui));
+        if let Some(region) = info_overlay {
+            info::show_overlay(app, ui.ctx(), region);
+        }
+    });
+    picker::show(app, ctx);
+    dialogs::show(app, ctx);
+    image_preview::show(app, ctx);
+    overlay::finish(ctx);
+    focus_ring(app, ctx);
+    window_chrome(app, ui);
+}
+
 /// Whether a narrow window shows the list pane: the chat list with no chat
 /// open, or the Calls tab's history with no call picked from it. Its header's
 /// buttons, its rows and the rail beside it lead on to the rest.

@@ -884,6 +884,10 @@ pub struct App {
     prefilled: Option<(ChatId, String)>,
     /// Actions queued by a backend event, applied on that account after the frame.
     deferred_account_actions: Vec<(AccountId, Action)>,
+    /// Chats in windows of their own (`chat_windows`).
+    pub(crate) chat_windows: Vec<chat_windows::ChatWindow>,
+    /// Set while a chat window is drawn or its actions applied.
+    chat_window_pass: bool,
     /// Set while the events of an account that is not on screen are being
     /// applied: they update that account only, never the window's composer,
     /// dialogs, playback, or read state.
@@ -1857,6 +1861,8 @@ impl App {
             composer_undo_epoch: 0,
             prefilled: None,
             deferred_account_actions: Vec::new(),
+            chat_windows: Vec::new(),
+            chat_window_pass: false,
             events_hidden: false,
             update: None,
             last_update_check: None,
@@ -2718,6 +2724,20 @@ impl App {
             }
             self.switch_account(&target.account);
             match target.message {
+                // A chat that has a window of its own, and is not open in the
+                // main one, opens there.
+                Some(message)
+                    if self.open_chat.as_deref() != Some(target.chat.as_str())
+                        && self.route_to_chat_window(
+                            &target.chat,
+                            Action::OpenMessage {
+                                chat: target.chat.clone(),
+                                message: message.clone(),
+                            },
+                        ) =>
+                {
+                    continue;
+                }
                 Some(message) => self.actions.push(Action::OpenMessage {
                     chat: target.chat,
                     message,
@@ -2761,9 +2781,10 @@ impl App {
         }
         let reading = !self.events_hidden
             && !self.window_hidden
-            && self.window_focused
-            && self.chat_view()
-            && self.open_chat.as_deref() == Some(chat_id);
+            && ((self.window_focused
+                && self.chat_view()
+                && self.open_chat.as_deref() == Some(chat_id))
+                || self.reading_in_chat_window(chat_id));
         if reading {
             return;
         }
@@ -8362,6 +8383,7 @@ impl App {
                 };
                 self.apply(Action::Open(page), ctx);
             }
+            Action::OpenChatWindow(id) => self.open_chat_window(id, ctx),
             Action::OpenChat(id) => {
                 // A chat where someone mentioned us opens at the mention, as
                 // on WhatsApp, rather than at the first unread message.
@@ -11651,8 +11673,9 @@ impl App {
     /// Tells the backend whether the person is looking at the app, so the
     /// phone keeps its notifications while they are not.
     fn report_presence(&mut self) {
-        let looking =
-            self.window_focused && !self.window_hidden && !self.power.conditions().display_off;
+        let looking = (self.window_focused || self.chat_window_focused())
+            && !self.window_hidden
+            && !self.power.conditions().display_off;
         let active = self.active;
         for (index, account) in self.accounts.iter_mut().enumerate() {
             let online = looking && index == active;
@@ -12804,6 +12827,7 @@ impl App {
         self.refresh_all_unread();
         crate::ui::show(self, ui);
         self.apply_actions(ctx);
+        self.show_chat_windows(ctx);
         // After the view and its actions, so a change this frame starts the
         // pause from now. Nobody types behind the lock screen.
         if !locked && let Some(wait) = self.watch_link_preview(ctx.input(|input| input.time)) {
@@ -13916,6 +13940,7 @@ fn notification_eligible(chat: &Chat, now: i64, message_at: i64) -> bool {
 
 mod calls;
 pub use calls::CallPerson;
+mod chat_windows;
 
 /// The composer characters in `start..end`, if the range is a real one.
 fn composer_char_range(text: &str, start: usize, end: usize) -> Option<String> {

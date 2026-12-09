@@ -862,6 +862,16 @@ follows it there when it was already at or near the top. Scrolled further down,
 working through older chats, the list keeps your place.
 Under the **Favorites** chip, the list keeps the phone's order and stays in place.
 
+To keep a chat in a window of its own, choose **Open in new window** in its
+right-click menu in the chat list, or in the **…** menu of its header. The
+window shows just that conversation, with its own message field, so you can move
+it to another desktop or screen and keep the main window where it is. The chat
+stays open in the main window too, and each window keeps its own unsent
+message. A notification for a chat open only in its own window opens it there.
+Close the window, or choose **Close chat** in it, when you are done; an unsent
+message stays as the chat’s draft. Chat windows hide with the main window and
+come back with it.
+
 While you scroll through a conversation, the day of the first message on screen
 stays at the top of the transcript, and fades away a moment after you stop.
 

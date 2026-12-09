@@ -2590,6 +2590,13 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     {
         app.actions.push(Action::MarkUnread(chat.id.clone()));
     }
+    if super::menu::item(
+        ui,
+        Some(Icon::ExternalLink),
+        &crate::i18n::gettext(locale, "Open in new window"),
+    ) {
+        app.actions.push(Action::OpenChatWindow(chat.id.clone()));
+    }
     let pin_label = if chat.pinned {
         crate::i18n::gettext(locale, "Unpin")
     } else {
