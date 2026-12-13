@@ -208,6 +208,7 @@ fn window_overlays(app: &mut App, ui: &mut egui::Ui) {
     dialogs::show(app, ctx);
     image_preview::show(app, ctx);
     overlay::finish(ctx);
+    drop_target(app, ctx);
     focus_ring(app, ctx);
     window_chrome(app, ui);
 }

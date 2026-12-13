@@ -13154,7 +13154,9 @@ impl App {
         });
         self.dropping = hovering && self.open_chat.is_some();
         let frame = ctx.cumulative_frame_nr();
-        let drop_id = egui::Id::unique("dropped-files-input-frame");
+        // Per window: a chat window's frames are counted apart from the main
+        // window's.
+        let drop_id = egui::Id::unique("dropped-files-input-frame").with(ctx.viewport_id());
         let already_staged = ctx.data(|data| data.get_temp::<u64>(drop_id) == Some(frame));
         if !dropped.is_empty() && !already_staged {
             ctx.data_mut(|data| data.insert_temp(drop_id, frame));
@@ -13237,7 +13239,7 @@ impl App {
         read_clipboard: impl FnOnce() -> Option<ClipboardPaste>,
     ) {
         let frame = ctx.cumulative_frame_nr();
-        let frame_id = egui::Id::unique("clipboard-input-frame");
+        let frame_id = egui::Id::unique("clipboard-input-frame").with(ctx.viewport_id());
         if let Some((last, staged)) = ctx.data(|data| data.get_temp::<(u64, bool)>(frame_id))
             && last == frame
         {

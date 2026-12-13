@@ -129,6 +129,8 @@ chat_view! { app;
     focus_messages: bool = false,
     focus_composer: bool = true,
     window_focused: bool = false,
+    dropping: bool = false,
+    paste_keys: PasteKeys = PasteKeys::default(),
 }
 
 /// The chat list's state, for the locked chats' window.
@@ -468,6 +470,14 @@ impl App {
                 if regained && child.memory(|memory| memory.focused()).is_none() {
                     self.focus_composer = true;
                 }
+                if !self.app_lock.is_locked() {
+                    // Files dropped on the window, and pictures or files
+                    // pasted into it, go to its own chat.
+                    Self::paste_shift_insert(&child);
+                    self.take_drops_and_pastes(&child);
+                } else {
+                    self.dropping = false;
+                }
                 if locked {
                     crate::ui::show_locked_window(self, ui);
                 } else {
@@ -561,7 +571,15 @@ mod tests {
     /// A frame of the chat windows alone: tests embed every viewport in the
     /// main one, where two composers would share an id in one pass.
     fn frame(app: &mut App, ctx: &egui::Context) {
-        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        frame_with(app, ctx, Vec::new());
+    }
+
+    fn frame_with(app: &mut App, ctx: &egui::Context, events: Vec<egui::Event>) {
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
             app.apply_actions(ui.ctx());
             app.show_chat_windows(ui.ctx());
         });
@@ -769,5 +787,28 @@ mod tests {
         app.apply(Action::OpenChatWindow(ADA.into()), &ctx);
         frame(&mut app, &ctx);
         assert!(app.chat_windows.is_empty());
+    }
+
+    #[test]
+    fn a_picture_pasted_in_a_chat_window_goes_to_its_chat() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        app.apply(Action::OpenChat(ADA.into()), &ctx);
+        app.apply(Action::OpenChatWindow(BOB.into()), &ctx);
+        frame(&mut app, &ctx);
+        ctx.data_mut(|data| {
+            data.insert_temp(
+                egui::Id::unique("fixture-clipboard-image"),
+                (2_usize, 2_usize, vec![200_u8; 16]),
+            );
+        });
+        frame_with(&mut app, &ctx, vec![egui::Event::Paste(String::new())]);
+        assert_eq!(
+            app.chat_windows[0].view.pending.len(),
+            1,
+            "staged in the window"
+        );
+        assert!(app.pending.is_empty(), "not in the main window's chat");
     }
 }
