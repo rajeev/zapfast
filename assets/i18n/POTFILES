@@ -54,3 +54,6 @@ src/ui/chat_export.rs
 src/ui/communities.rs
 src/ui/voice_bar.rs
 src/ui/viewfinder.rs
+src/app/chat_windows.rs
+src/demo.rs
+src/ui/conversation/screenshot.rs
