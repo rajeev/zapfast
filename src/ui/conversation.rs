@@ -684,6 +684,8 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                     let export_label = crate::i18n::gettext(app.locale, "Export chat…");
                     let clear_label = crate::i18n::gettext(app.locale, "Clear chat");
                     let copy_number_label = crate::i18n::gettext(app.locale, "Copy number");
+                    let search_number_label =
+                        crate::i18n::gettext(app.locale, "Search number on Google");
                     let close_label = crate::i18n::gettext(app.locale, "Close chat");
                     let search_label = crate::i18n::gettext(app.locale, "Search messages");
                     let voice_call_label = crate::i18n::gettext(app.locale, "Voice call");
@@ -796,6 +798,16 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                 )
                             {
                                 app.actions.push(Action::CopyText(format!("+{phone}")));
+                            }
+                            if let Some(url) =
+                                chat.phone().and_then(crate::model::number_search_url)
+                                && super::menu::item(
+                                    ui,
+                                    Some(Icon::Search),
+                                    search_number_label.as_ref(),
+                                )
+                            {
+                                app.actions.push(Action::OpenUrl(url));
                             }
                             if super::menu::item(ui, Some(Icon::X), close_label.as_ref()) {
                                 app.actions.push(Action::CloseChat);

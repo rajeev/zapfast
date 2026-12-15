@@ -605,6 +605,21 @@ pub fn phone_of(id: &str) -> Option<&str> {
     (server == "s.whatsapp.net" && user.chars().all(|c| c.is_ascii_digit())).then_some(user)
 }
 
+/// A Google search for a phone number as one exact phrase: the number
+/// written as `+` and its digits alone (`+971 55 133 6595` becomes
+/// `"+971551336595"`), so every page quoting it in that form matches. None
+/// when there are no digits to search for.
+pub fn number_search_url(number: &str) -> Option<String> {
+    let digits: String = number.chars().filter(char::is_ascii_digit).collect();
+    if digits.is_empty() {
+        return None;
+    }
+    let mut url = reqwest::Url::parse("https://www.google.com/search").ok()?;
+    url.query_pairs_mut()
+        .append_pair("q", &format!("\"+{digits}\""));
+    Some(url.into())
+}
+
 /// Outgoing-message delivery state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -4756,6 +4771,24 @@ mod tests {
         );
         assert_eq!(phone_of("12345@lid"), None);
         assert_eq!(phone_of("1-2@g.us"), None);
+    }
+
+    #[test]
+    fn a_number_is_searched_on_google_whole_and_quoted() {
+        let expected = "https://www.google.com/search?q=%22%2B971551336595%22";
+        for number in [
+            "+971 55 133 6595",
+            "971551336595",
+            "+971-55-133-6595",
+            "(971) 55 133 6595",
+        ] {
+            assert_eq!(
+                number_search_url(number).as_deref(),
+                Some(expected),
+                "{number}"
+            );
+        }
+        assert_eq!(number_search_url("+"), None);
     }
 
     #[test]
