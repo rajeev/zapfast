@@ -998,6 +998,14 @@ A group's details list its first ten members; when it has more, **View all**
 opens a page with every member and a search by name or number. Click a
 member to see their details.
 
+**Search number on Google**, in a person's chat menu and the chat header's
+menu, and **Search on Google** in a person's info panel (click a member of a
+group to open theirs) search Google for their number in your browser. The
+number is written whole, as `+` and its digits (`+971 55 133 6595` becomes
+`"+971551336595"`), and quoted, so only pages with that exact number match.
+This sends the number to Google, and nothing is sent until you choose it.
+Someone WhatsApp knows only by a private id, with no number, has no search.
+
 The details of a group you run (as one of its admins) also let you manage it,
 as WhatsApp's own apps do:
 

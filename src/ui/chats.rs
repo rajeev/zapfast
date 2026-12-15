@@ -2702,6 +2702,15 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     {
         app.actions.push(Action::CopyText(format!("+{phone}")));
     }
+    if let Some(url) = chat.phone().and_then(crate::model::number_search_url)
+        && super::menu::item(
+            ui,
+            Some(Icon::Search),
+            &crate::i18n::gettext(locale, "Search number on Google"),
+        )
+    {
+        app.actions.push(Action::OpenUrl(url));
+    }
     if super::menu::item(ui, Some(Icon::Info), &crate::i18n::gettext(locale, "Info")) {
         // The panel sits beside the conversation, so the chat opens first.
         app.actions.push(Action::OpenChat(chat.id.clone()));

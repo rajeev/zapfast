@@ -25171,6 +25171,97 @@ mod tests {
         assert!(find(&shapes, "Mute").is_none(), "and no Mute submenu");
     }
 
+    /// A person's chat offers a Google search for their number, written
+    /// whole and quoted so only that exact number matches.
+    #[test]
+    fn the_chat_menu_searches_the_number_on_google() {
+        fn find(shape: &egui::Shape, label: &str) -> Option<egui::Rect> {
+            match shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    Some(text.galley.rect.translate(text.pos.to_vec2()))
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| find(shape, label)),
+                _ => None,
+            }
+        }
+        let run = |app: &mut App, ctx: &egui::Context, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1180.0, 780.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let ctx = ui.ctx().clone();
+                    app.background_frame(&ctx);
+                    app.frame_ui(ui);
+                },
+            );
+            output.textures_delta.clear();
+            output
+        };
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        render(&mut app, &ctx);
+        let chat = "393331234567@s.whatsapp.net";
+        app.open_chat_menu = Some(chat.into());
+        let mut output = run(&mut app, &ctx, Vec::new());
+        for _ in 0..2 {
+            output = run(&mut app, &ctx, Vec::new());
+        }
+        let item = output
+            .shapes
+            .iter()
+            .find_map(|clipped| find(&clipped.shape, "Search number on Google"))
+            .expect("a person's chat offers the search");
+        let button = |pressed| egui::Event::PointerButton {
+            pos: item.center(),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(item.center()), button(true)],
+        );
+        let mut opened = Vec::new();
+        for events in [vec![button(false)], Vec::new()] {
+            let output = run(&mut app, &ctx, events);
+            opened.extend(
+                output
+                    .platform_output
+                    .commands
+                    .into_iter()
+                    .filter_map(|command| match command {
+                        egui::OutputCommand::OpenUrl(open) => Some(open.url),
+                        _ => None,
+                    }),
+            );
+        }
+        assert_eq!(
+            opened,
+            ["https://www.google.com/search?q=%22%2B393331234567%22"]
+        );
+
+        // A group has no number to search.
+        app.open_chat_menu = Some(SAMPLES[1].id.into());
+        for _ in 0..3 {
+            output = run(&mut app, &ctx, Vec::new());
+        }
+        assert!(
+            output
+                .shapes
+                .iter()
+                .all(|clipped| find(&clipped.shape, "Search number on Google").is_none()),
+            "a group offers no number search"
+        );
+    }
+
     #[test]
     fn muting_a_chat_takes_effect_at_once() {
         let mut app = app();

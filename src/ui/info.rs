@@ -873,6 +873,13 @@ fn actions(app: &mut App, ui: &mut egui::Ui, shown: &Shown, mine: bool, editable
             crate::i18n::gettext(locale, "Copy number").into_owned(),
             vec![Action::CopyText(format!("+{phone}"))],
         ));
+        if let Some(url) = crate::model::number_search_url(phone) {
+            buttons.push((
+                Icon::Search,
+                crate::i18n::gettext(locale, "Search on Google").into_owned(),
+                vec![Action::OpenUrl(url)],
+            ));
+        }
     }
     if shown.has_chat {
         buttons.push(if shown.muted {
