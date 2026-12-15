@@ -887,6 +887,15 @@ pub struct App {
     prefilled: Option<(ChatId, String)>,
     /// Actions queued by a backend event, applied on that account after the frame.
     deferred_account_actions: Vec<(AccountId, Action)>,
+    /// Chats in windows of their own (`chat_windows`).
+    pub(crate) chat_windows: Vec<chat_windows::ChatWindow>,
+    /// Set while a chat window is drawn or its actions applied.
+    chat_window_pass: bool,
+    /// Whether that window is the locked chats' window.
+    locked_window_pass: bool,
+    /// During the locked chats' window's pass, whether the main window has
+    /// the locked folder open.
+    main_locked_folder: bool,
     /// Set while the events of an account that is not on screen are being
     /// applied: they update that account only, never the window's composer,
     /// dialogs, playback, or read state.
@@ -1861,6 +1870,10 @@ impl App {
             composer_undo_epoch: 0,
             prefilled: None,
             deferred_account_actions: Vec::new(),
+            chat_windows: Vec::new(),
+            chat_window_pass: false,
+            locked_window_pass: false,
+            main_locked_folder: false,
             events_hidden: false,
             update: None,
             last_update_check: None,
@@ -2363,10 +2376,12 @@ impl App {
             self.dialog = None;
         }
         if self.locked_folder || self.secret_code_matched() {
-            self.close_locked_folder();
+            self.end_chat_lock_session();
             self.search.clear();
             self.search_hits.clear();
         }
+        // The locked chats' window closes with the authentication.
+        self.chat_lock_session = None;
         self.window_hidden = true;
         self.window_focused = false;
         self.hide_intent = false;
@@ -2724,6 +2739,20 @@ impl App {
             }
             self.switch_account(&target.account);
             match target.message {
+                // A chat that has a window of its own, and is not open in the
+                // main one, opens there.
+                Some(message)
+                    if self.open_chat.as_deref() != Some(target.chat.as_str())
+                        && self.route_to_chat_window(
+                            &target.chat,
+                            Action::OpenMessage {
+                                chat: target.chat.clone(),
+                                message: message.clone(),
+                            },
+                        ) =>
+                {
+                    continue;
+                }
                 Some(message) => self.actions.push(Action::OpenMessage {
                     chat: target.chat,
                     message,
@@ -2767,9 +2796,10 @@ impl App {
         }
         let reading = !self.events_hidden
             && !self.window_hidden
-            && self.window_focused
-            && self.chat_view()
-            && self.open_chat.as_deref() == Some(chat_id);
+            && ((self.window_focused
+                && self.chat_view()
+                && self.open_chat.as_deref() == Some(chat_id))
+                || self.reading_in_chat_window(chat_id));
         if reading {
             return;
         }
@@ -6033,7 +6063,24 @@ impl App {
         self.conversations.get(source)?.message(target)
     }
 
+    /// Leaves the locked folder. The lock's authentication ends with it
+    /// unless the locked chats are still open in another window.
     fn close_locked_folder(&mut self) {
+        let session = self.chat_lock_session.take();
+        self.close_locked_folder_view();
+        if self.chat_lock_held_elsewhere() {
+            self.chat_lock_session = session;
+        }
+    }
+
+    /// Ends the lock's authentication everywhere: the folder closes, and the
+    /// locked chats' windows close on their next frame.
+    pub(crate) fn end_chat_lock_session(&mut self) {
+        self.close_locked_folder_view();
+        self.chat_lock_session = None;
+    }
+
+    fn close_locked_folder_view(&mut self) {
         self.locked_folder = false;
         self.chat_lock_session = None;
         self.clear_chat_lock_entry();
@@ -8532,6 +8579,8 @@ impl App {
                 };
                 self.apply(Action::Open(page), ctx);
             }
+            Action::OpenChatWindow(id) => self.open_chat_window(id, ctx),
+            Action::OpenLockedWindow => self.open_locked_window(ctx),
             Action::OpenChat(id) => {
                 // A chat where someone mentioned us opens at the mention, as
                 // on WhatsApp, rather than at the first unread message.
@@ -11100,7 +11149,7 @@ impl App {
             }
             Action::SetChatLockCode(code) => {
                 self.settings.set_chat_lock_code(code.as_deref());
-                self.close_locked_folder();
+                self.end_chat_lock_session();
                 self.search.clear();
                 self.search_hits.clear();
                 self.mark_settings_dirty();
@@ -11883,8 +11932,9 @@ impl App {
     /// Tells the backend whether the person is looking at the app, so the
     /// phone keeps its notifications while they are not.
     fn report_presence(&mut self) {
-        let looking =
-            self.window_focused && !self.window_hidden && !self.power.conditions().display_off;
+        let looking = (self.window_focused || self.chat_window_focused())
+            && !self.window_hidden
+            && !self.power.conditions().display_off;
         let active = self.active;
         for (index, account) in self.accounts.iter_mut().enumerate() {
             let online = looking && index == active;
@@ -12075,10 +12125,12 @@ impl App {
             self.dialog = None;
         }
         if self.locked_folder || self.secret_code_matched() {
-            self.close_locked_folder();
+            self.end_chat_lock_session();
             self.search.clear();
             self.search_hits.clear();
         }
+        // The locked chats' window closes with the authentication.
+        self.chat_lock_session = None;
         self.copy_rows
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -13036,6 +13088,7 @@ impl App {
         self.refresh_all_unread();
         crate::ui::show(self, ui);
         self.apply_actions(ctx);
+        self.show_chat_windows(ctx);
         // After the view and its actions, so a change this frame starts the
         // pause from now. Nobody types behind the lock screen.
         if !locked && let Some(wait) = self.watch_link_preview(ctx.input(|input| input.time)) {
@@ -13333,7 +13386,9 @@ impl App {
         });
         self.dropping = hovering && self.open_chat.is_some();
         let frame = ctx.cumulative_frame_nr();
-        let drop_id = egui::Id::unique("dropped-files-input-frame");
+        // Per window: a chat window's frames are counted apart from the main
+        // window's.
+        let drop_id = egui::Id::unique("dropped-files-input-frame").with(ctx.viewport_id());
         let already_staged = ctx.data(|data| data.get_temp::<u64>(drop_id) == Some(frame));
         if !dropped.is_empty() && !already_staged {
             ctx.data_mut(|data| data.insert_temp(drop_id, frame));
@@ -13416,7 +13471,7 @@ impl App {
         read_clipboard: impl FnOnce() -> Option<ClipboardPaste>,
     ) {
         let frame = ctx.cumulative_frame_nr();
-        let frame_id = egui::Id::unique("clipboard-input-frame");
+        let frame_id = egui::Id::unique("clipboard-input-frame").with(ctx.viewport_id());
         if let Some((last, staged)) = ctx.data(|data| data.get_temp::<(u64, bool)>(frame_id))
             && last == frame
         {
@@ -14148,6 +14203,7 @@ fn notification_eligible(chat: &Chat, now: i64, message_at: i64) -> bool {
 
 mod calls;
 pub use calls::CallPerson;
+mod chat_windows;
 
 /// The composer characters in `start..end`, if the range is a real one.
 fn composer_char_range(text: &str, start: usize, end: usize) -> Option<String> {

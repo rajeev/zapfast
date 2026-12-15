@@ -886,6 +886,16 @@ follows it there when it was already at or near the top. Scrolled further down,
 working through older chats, the list keeps your place.
 Under the **Favorites** chip, the list keeps the phone's order and stays in place.
 
+To keep a chat in a window of its own, choose **Open in new window** in its
+right-click menu in the chat list, or in the **…** menu of its header. The
+window shows just that conversation, with its own message field, so you can move
+it to another desktop or screen and keep the main window where it is. The chat
+stays open in the main window too, and each window keeps its own unsent
+message. A notification for a chat open only in its own window opens it there.
+Close the window, or choose **Close chat** in it, when you are done; an unsent
+message stays as the chat’s draft. Chat windows hide with the main window and
+come back with it.
+
 While you scroll through a conversation, the day of the first message on screen
 stays at the top of the transcript, and fades away a moment after you stop.
 
@@ -1090,6 +1100,15 @@ local code to open
 them; the first time, ZapFast offers to set one up. The code is separate from
 your phone's and adds no encryption beyond the encrypted message archive.
 Leaving the tab, changing the code, or closing the window hides them again.
+
+To keep the locked chats in a window of their own, Command-click **Locked**
+(Ctrl-click on Windows and Linux). The window asks for the code, then lists
+the locked chats beside the one you open, while the main window keeps its own
+chat list. Its title says only "Locked chats", never a chat's name. Leaving the
+locked folder in that window closes it; changing the code, locking ZapFast, or
+closing the main window closes it too.
+A single locked chat never gets a window of its own: **Open in new window** is
+not offered for it, and a chat locked while in its own window leaves it.
 
 ## Labels
 

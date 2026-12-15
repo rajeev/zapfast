@@ -150,6 +150,82 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     window_chrome(app, ui);
 }
 
+/// A chat in a window of its own: the conversation, its info panel, and
+/// what it opens over itself. The chat list, the rail and the call screen
+/// stay in the main window, and so do the toasts.
+pub fn show_chat_window(app: &mut App, ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+    let ctx = &ctx;
+    app.messages_focused = false;
+    if app.app_lock.is_locked() {
+        lock::show(app, ui);
+        window_chrome(app, ui);
+        return;
+    }
+    // Each window keeps its own widget state: ids made from the root would
+    // otherwise be shared with the main window's.
+    ui.push_id(ctx.viewport_id(), |ui| window_conversation(app, ui));
+    window_overlays(app, ui);
+}
+
+/// The locked chats in a window of their own: the locked folder's list
+/// beside its conversation. Until the folder's code is given, only the
+/// dialog asking for it is drawn, over an empty window.
+pub fn show_locked_window(app: &mut App, ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+    let ctx = &ctx;
+    app.messages_focused = false;
+    if app.app_lock.is_locked() {
+        lock::show(app, ui);
+        window_chrome(app, ui);
+        return;
+    }
+    ui.push_id(ctx.viewport_id(), |ui| {
+        if app.locked_folder_open() {
+            chats::show(app, ui);
+            window_conversation(app, ui);
+        } else {
+            egui::CentralPanel::default()
+                .frame(central_frame(app))
+                .show(ui, |ui| {
+                    let top = ui.max_rect();
+                    caption_drag(
+                        ui,
+                        egui::Rect::from_min_size(
+                            top.min,
+                            vec2(top.width(), theme::TOP_BAR_HEIGHT),
+                        ),
+                    );
+                });
+        }
+    });
+    window_overlays(app, ui);
+}
+
+/// The open chat in a window beside the main one, with its info panel.
+fn window_conversation(app: &mut App, ui: &mut egui::Ui) {
+    let info_overlay = info::show(app, ui);
+    egui::CentralPanel::default()
+        .frame(central_frame(app))
+        .show(ui, |ui| conversation::show(app, ui));
+    if let Some(region) = info_overlay {
+        info::show_overlay(app, ui.ctx(), region);
+    }
+}
+
+/// What a window beside the main one draws over its contents.
+fn window_overlays(app: &mut App, ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+    let ctx = &ctx;
+    picker::show(app, ctx);
+    dialogs::show(app, ctx);
+    image_preview::show(app, ctx);
+    overlay::finish(ctx);
+    drop_target(app, ctx);
+    focus_ring(app, ctx);
+    window_chrome(app, ui);
+}
+
 /// Whether a narrow window shows the list pane: the chat list with no chat
 /// open, or the Calls tab's history with no call picked from it. Its header's
 /// buttons, its rows and the rail beside it lead on to the rest.

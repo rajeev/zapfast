@@ -673,6 +673,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             .set(more_glass, glass_button(&palette, more.rect));
                     }
                     let info_label = crate::i18n::gettext(app.locale, "Info");
+                    let new_window_label = crate::i18n::gettext(app.locale, "Open in new window");
                     let pin_label = if chat.pinned {
                         crate::i18n::gettext(app.locale, "Unpin")
                     } else {
@@ -736,6 +737,18 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             }
                             if super::menu::item(ui, Some(Icon::Info), info_label.as_ref()) {
                                 app.actions.push(Action::OpenInfo(chat.id.clone()));
+                            }
+                            // A chat already in a window of its own is there,
+                            // and a locked one stays with the locked chats.
+                            if !app.in_chat_window()
+                                && !chat.locked
+                                && super::menu::item(
+                                    ui,
+                                    Some(Icon::ExternalLink),
+                                    new_window_label.as_ref(),
+                                )
+                            {
+                                app.actions.push(Action::OpenChatWindow(chat.id.clone()));
                             }
                             if super::menu::item(
                                 ui,

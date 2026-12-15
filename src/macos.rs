@@ -28,10 +28,26 @@ impl egui::plugin::Plugin for MenuInput {
     }
 
     fn input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        if !receives_menu_input(input) {
+            return;
+        }
         input
             .events
             .extend(self.0.lock().unwrap_or_else(|p| p.into_inner()).drain(..));
     }
+}
+
+/// Whether the window whose pass `input` begins is the one the Edit menu
+/// acts on: the focused one, as a key typed there would. A chat window
+/// beside the main one would otherwise paste into the main window's
+/// composer, whose pass comes first. With no window focused, the main one.
+fn receives_menu_input(input: &egui::RawInput) -> bool {
+    let focused = input
+        .viewports
+        .iter()
+        .find(|(_, info)| info.focused == Some(true))
+        .map(|(id, _)| *id);
+    focused.unwrap_or(egui::ViewportId::ROOT) == input.viewport_id
 }
 
 fn item(id: &str, text: &str, shortcut: Option<&str>) -> MenuItem {
@@ -359,6 +375,41 @@ mod tests {
         }));
         assert_eq!(text, "replacement");
         assert!(events.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn menu_edits_go_to_the_focused_window() {
+        let child = egui::ViewportId::from_hash_of("chat-window-fixture");
+        let input = |viewport_id, focused: Option<egui::ViewportId>| {
+            let mut input = egui::RawInput {
+                viewport_id,
+                ..Default::default()
+            };
+            for id in [egui::ViewportId::ROOT, child] {
+                let info = egui::ViewportInfo {
+                    focused: Some(focused == Some(id)),
+                    ..Default::default()
+                };
+                input.viewports.insert(id, info);
+            }
+            input
+        };
+        assert!(receives_menu_input(&input(child, Some(child))));
+        assert!(
+            !receives_menu_input(&input(egui::ViewportId::ROOT, Some(child))),
+            "the main window leaves a chat window's paste alone"
+        );
+        assert!(receives_menu_input(&input(
+            egui::ViewportId::ROOT,
+            Some(egui::ViewportId::ROOT)
+        )));
+        assert!(!receives_menu_input(&input(
+            child,
+            Some(egui::ViewportId::ROOT)
+        )));
+        // No window focused, as when a menu is used with none: the main one.
+        assert!(receives_menu_input(&input(egui::ViewportId::ROOT, None)));
+        assert!(receives_menu_input(&egui::RawInput::default()));
     }
 
     #[test]
